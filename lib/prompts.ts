@@ -1,6 +1,23 @@
 import { Company } from './companies';
+import { ResumeTemplate } from './resumeTemplates';
 
-export const buildResumePrompt = (jd: string, resume: string, company: Company): string => {
+export const buildResumePrompt = (jd: string, resume: string, company: Company, template?: ResumeTemplate): string => {
+  const templateInstructions = template
+    ? `
+SELECTED TEMPLATE: ${template.name}
+Template Layout: ${template.layout}
+Template Font Style: ${template.fontFamily}
+Section Order: ${template.sectionOrder.join(', ')}
+Template Formatting Rules:
+- Header style: ${template.formatting.headerStyle}
+- Section title style: ${template.formatting.sectionTitleStyle}
+- Bullet style: ${template.formatting.bulletStyle}
+- Use borders: ${template.formatting.useBorders}
+- Compact layout: ${template.formatting.compact}
+- ${template.instructions}
+`
+    : '';
+
   return `
 You are an expert resume writer specializing in Indian job applications for ${company.name}.
 
@@ -15,7 +32,7 @@ COMPANY PREFERENCES FOR ${company.name}:
 - Preferred Sections: ${company.preferredSections.join(', ')}
 - Important Keywords for ${company.name}: ${company.keywords.join(', ')}
 - Tips: ${company.tips.join('. ')}
-
+${templateInstructions}
 TASK:
 Rewrite the original resume to specifically match the job description and ${company.name}'s expected format. Follow these rules:
 
@@ -25,7 +42,7 @@ Rewrite the original resume to specifically match the job description and ${comp
 4. Follow the company format: ${company.format}.
 5. Use strong action verbs and quantifiable achievements where possible.
 6. For freshers, keep it 1 page. For experienced professionals, max 2 pages.
-7. Include these sections in order: ${company.preferredSections.join(', ')}.
+7. Include these sections in order: ${template ? template.sectionOrder.join(', ') : company.preferredSections.join(', ')}.
 8. Make sure the summary/objective directly addresses the job role.
 9. Do not add fake skills or experiences that don't exist in the original resume.
 10. Return ONLY the formatted resume text, with clear section headings. No markdown, no explanation, no extra commentary.

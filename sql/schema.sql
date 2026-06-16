@@ -1,5 +1,5 @@
--- Resume AI - Supabase Database Schema
--- Run this in Supabase SQL Editor
+-- Resume AI - Supabase Database Schema (Idempotent)
+-- Run this in Supabase SQL Editor. Can be run multiple times safely.
 
 -- Create profiles table (extends auth.users)
 create table if not exists profiles (
@@ -22,7 +22,8 @@ create table if not exists subscriptions (
   starts_at timestamp with time zone,
   ends_at timestamp with time zone,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  unique(user_id)
 );
 
 -- Create payments table
@@ -68,72 +69,7 @@ create table if not exists company_templates (
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
--- Enable Row Level Security
-alter table profiles enable row level security;
-alter table subscriptions enable row level security;
-alter table payments enable row level security;
-alter table resumes enable row level security;
-alter table company_templates enable row level security;
-
--- Profiles policies
-create policy "Users can view own profile" on profiles
-  for select using (auth.uid() = id);
-
-create policy "Users can update own profile" on profiles
-  for update using (auth.uid() = id);
-
--- Subscriptions policies
-create policy "Users can view own subscriptions" on subscriptions
-  for select using (auth.uid() = user_id);
-
-create policy "Users can insert own subscriptions" on subscriptions
-  for insert with check (auth.uid() = user_id);
-
-create policy "Users can update own subscriptions" on subscriptions
-  for update using (auth.uid() = user_id);
-
--- Payments policies
-create policy "Users can view own payments" on payments
-  for select using (auth.uid() = user_id);
-
-create policy "Users can insert own payments" on payments
-  for insert with check (auth.uid() = user_id);
-
--- Resumes policies
-create policy "Users can view own resumes" on resumes
-  for select using (auth.uid() = user_id);
-
-create policy "Users can insert own resumes" on resumes
-  for insert with check (auth.uid() = user_id);
-
-create policy "Users can delete own resumes" on resumes
-  for delete using (auth.uid() = user_id);
-
--- Company templates policies (read-only for users, admin can update)
-create policy "Anyone can view company templates" on company_templates
-  for select using (true);
-
--- Create function to handle new user signup
-create or replace function public.handle_new_user()
-returns trigger as $$
-begin
-  insert into public.profiles (id, email, full_name)
-  values (new.id, new.email, new.raw_user_meta_data->>'full_name');
-  
-  insert into public.subscriptions (user_id, plan, status, credits)
-  values (new.id, 'free', 'active', 1);
-  
-  return new;
-end;
-$$ language plpgsql security definer;
-
--- Drop trigger if exists, then create
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute procedure public.handle_new_user();
-
--- Job applications tracker
+-- Create job applications tracker
 create table if not exists job_applications (
   id uuid default gen_random_uuid() primary key,
   user_id uuid references profiles(id) on delete cascade not null,
@@ -153,19 +89,76 @@ create table if not exists job_applications (
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
-alter table job_applications enable row level security;
+-- Enable Row Level Security
+alter table if exists profiles enable row level security;
+alter table if exists subscriptions enable row level security;
+alter table if exists payments enable row level security;
+alter table if exists resumes enable row level security;
+alter table if exists company_templates enable row level security;
+alter table if exists job_applications enable row level security;
 
-create policy "Users can view own job applications" on job_applications
-  for select using (auth.uid() = user_id);
+-- Drop existing policies if they exist (to make script idempotent)
+drop policy if exists "Users can view own profile" on profiles;
+drop policy if exists "Users can update own profile" on profiles;
+drop policy if exists "Users can view own subscriptions" on subscriptions;
+drop policy if exists "Users can insert own subscriptions" on subscriptions;
+drop policy if exists "Users can update own subscriptions" on subscriptions;
+drop policy if exists "Users can view own payments" on payments;
+drop policy if exists "Users can insert own payments" on payments;
+drop policy if exists "Users can view own resumes" on resumes;
+drop policy if exists "Users can insert own resumes" on resumes;
+drop policy if exists "Users can delete own resumes" on resumes;
+drop policy if exists "Anyone can view company templates" on company_templates;
+drop policy if exists "Users can view own job applications" on job_applications;
+drop policy if exists "Users can insert own job applications" on job_applications;
+drop policy if exists "Users can update own job applications" on job_applications;
+drop policy if exists "Users can delete own job applications" on job_applications;
 
-create policy "Users can insert own job applications" on job_applications
-  for insert with check (auth.uid() = user_id);
+-- Create policies
+create policy "Users can view own profile" on profiles for select using (auth.uid() = id);
+create policy "Users can update own profile" on profiles for update using (auth.uid() = id);
 
-create policy "Users can update own job applications" on job_applications
-  for update using (auth.uid() = user_id);
+create policy "Users can view own subscriptions" on subscriptions for select using (auth.uid() = user_id);
+create policy "Users can insert own subscriptions" on subscriptions for insert with check (auth.uid() = user_id);
+create policy "Users can update own subscriptions" on subscriptions for update using (auth.uid() = user_id);
 
-create policy "Users can delete own job applications" on job_applications
-  for delete using (auth.uid() = user_id);
+create policy "Users can view own payments" on payments for select using (auth.uid() = user_id);
+create policy "Users can insert own payments" on payments for insert with check (auth.uid() = user_id);
+
+create policy "Users can view own resumes" on resumes for select using (auth.uid() = user_id);
+create policy "Users can insert own resumes" on resumes for insert with check (auth.uid() = user_id);
+create policy "Users can delete own resumes" on resumes for delete using (auth.uid() = user_id);
+
+create policy "Anyone can view company templates" on company_templates for select using (true);
+
+create policy "Users can view own job applications" on job_applications for select using (auth.uid() = user_id);
+create policy "Users can insert own job applications" on job_applications for insert with check (auth.uid() = user_id);
+create policy "Users can update own job applications" on job_applications for update using (auth.uid() = user_id);
+create policy "Users can delete own job applications" on job_applications for delete using (auth.uid() = user_id);
+
+-- Create function to handle new user signup
+create or replace function public.handle_new_user()
+returns trigger as $$
+begin
+  insert into public.profiles (id, email, full_name)
+  values (new.id, new.email, new.raw_user_meta_data->>'full_name')
+  on conflict (id) do update set
+    email = excluded.email,
+    full_name = excluded.full_name;
+  
+  insert into public.subscriptions (user_id, plan, status, credits)
+  values (new.id, 'free', 'active', 1)
+  on conflict (user_id) do nothing;
+  
+  return new;
+end;
+$$ language plpgsql security definer;
+
+-- Drop trigger if exists, then create
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
 
 -- Create indexes for performance
 create index if not exists subscriptions_user_id_idx on subscriptions(user_id);

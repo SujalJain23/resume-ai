@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import CompanySelector from '@/components/CompanySelector'
+import TemplateSelector from '@/components/TemplateSelector'
 import InputSection from '@/components/InputSection'
 import RightPanel from '@/components/RightPanel'
 import ResultTabs from '@/components/ResultTabs'
@@ -11,6 +12,7 @@ import CoverLetterGenerator from '@/components/CoverLetterGenerator'
 import DesignStudio from '@/components/DesignStudio'
 import Toast from '@/components/Toast'
 import { getCompanyById } from '@/lib/companies'
+import { defaultTemplate, getTemplateById } from '@/lib/resumeTemplates'
 import { TbBriefcase, TbUser, TbSparkles, TbCreditCard, TbArrowRight } from 'react-icons/tb'
 
 interface ATSAnalysis {
@@ -31,9 +33,16 @@ interface ATSAnalysis {
   suggestions: string[]
 }
 
+interface CustomCompany {
+  name: string
+  industry: string
+}
+
 export default function DashboardClient() {
   const router = useRouter()
   const [selectedCompanyId, setSelectedCompanyId] = useState('')
+  const [customCompany, setCustomCompany] = useState<CustomCompany>({ name: '', industry: '' })
+  const [selectedTemplate, setSelectedTemplate] = useState(defaultTemplate.id)
   const [jd, setJd] = useState('')
   const [resume, setResume] = useState('')
   const [loadingResume, setLoadingResume] = useState(false)
@@ -47,6 +56,8 @@ export default function DashboardClient() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'warning' | 'info' } | null>(null)
 
   const selectedCompany = getCompanyById(selectedCompanyId)
+  const selectedTemplateData = getTemplateById(selectedTemplate) || defaultTemplate
+  const isCustomCompany = selectedCompanyId === 'custom'
   const isPro = plan === 'pro' && credits === 999999
 
   const showToast = (message: string, type: 'success' | 'error' | 'warning' | 'info') => {
@@ -54,9 +65,18 @@ export default function DashboardClient() {
     setTimeout(() => setToast(null), 3000)
   }
 
+  const getCompanyName = () => {
+    if (isCustomCompany) return customCompany.name
+    return selectedCompany?.name || ''
+  }
+
   const handleGenerateResume = async () => {
     if (!selectedCompanyId) {
       showToast('Please select a target company', 'warning')
+      return
+    }
+    if (isCustomCompany && !customCompany.name.trim()) {
+      showToast('Please enter custom company name', 'warning')
       return
     }
     if (!jd.trim()) {
@@ -73,7 +93,13 @@ export default function DashboardClient() {
       const response = await fetch('/api/generate-resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jd, resume, companyId: selectedCompanyId }),
+        body: JSON.stringify({
+          jd,
+          resume,
+          companyId: selectedCompanyId,
+          customCompany: isCustomCompany ? customCompany : undefined,
+          templateId: selectedTemplate,
+        }),
       })
 
       const data = await response.json()
@@ -115,6 +141,13 @@ export default function DashboardClient() {
           <CompanySelector
             selectedCompany={selectedCompanyId}
             onSelect={setSelectedCompanyId}
+            customCompany={customCompany}
+            onCustomCompanyChange={setCustomCompany}
+          />
+
+          <TemplateSelector
+            selectedTemplate={selectedTemplate}
+            onSelect={setSelectedTemplate}
           />
 
           <InputSection
@@ -135,7 +168,7 @@ export default function DashboardClient() {
 
           <button
             onClick={handleGenerateResume}
-            disabled={loadingResume || !selectedCompanyId || !jd.trim() || !resume.trim()}
+            disabled={loadingResume || !selectedCompanyId || (isCustomCompany && !customCompany.name.trim()) || !jd.trim() || !resume.trim()}
             className="w-full btn-gradient py-4 px-6 rounded-xl text-lg font-semibold flex items-center justify-center gap-2"
           >
             {loadingResume ? (
@@ -157,6 +190,7 @@ export default function DashboardClient() {
                 generatedResume={resumeResult.generatedResume}
                 atsAnalysis={resumeResult.atsAnalysis}
                 company={resumeResult.company}
+                templateId={selectedTemplate}
                 onRegenerate={handleGenerateResume}
                 onResumeChange={(newResume) => setResumeResult({ ...resumeResult, generatedResume: newResume })}
               />
@@ -168,7 +202,7 @@ export default function DashboardClient() {
               jd={jd}
               resume={resume}
               companyId={selectedCompanyId}
-              companyName={selectedCompany?.name || ''}
+              companyName={getCompanyName()}
               onCreditUsed={() => {}}
             />
           </div>

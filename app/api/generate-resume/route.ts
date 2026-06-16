@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import OpenAI from 'openai'
 import { createClient } from '@/lib/supabase/server'
 import { getCompanyById } from '@/lib/companies'
+import { getTemplateById } from '@/lib/resumeTemplates'
 import { buildResumePrompt, buildATSAnalysisPrompt } from '@/lib/prompts'
 import { cleanGeneratedResume } from '@/lib/utils'
 import { canGenerateResume, decrementCredit } from '@/lib/db/subscriptions'
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Please sign in to generate resumes' }, { status: 401 })
     }
 
-    const { jd, resume, companyId } = await req.json()
+    const { jd, resume, companyId, customCompany, templateId } = await req.json()
 
     if (!jd || !resume || !companyId) {
       return NextResponse.json(
@@ -29,10 +30,26 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const company = getCompanyById(companyId)
+    let company = getCompanyById(companyId)
+    
+    // Handle custom company
+    if (!company && companyId === 'custom' && customCompany?.name) {
+      company = {
+        id: 'custom',
+        name: customCompany.name,
+        industry: customCompany.industry || 'General',
+        format: 'Single column, clean, ATS-friendly, 1-2 pages, professional formatting',
+        preferredSections: ['Contact', 'Summary', 'Experience', 'Education', 'Skills', 'Certifications', 'Projects'],
+        keywords: [],
+        tips: ['Use a clean professional format', 'Focus on relevant skills and experience', 'Quantify achievements where possible'],
+      }
+    }
+
     if (!company) {
       return NextResponse.json({ error: 'Invalid company selected' }, { status: 400 })
     }
+
+    const template = templateId ? getTemplateById(templateId) : undefined
 
     // Check subscription/credits
     const permission = await canGenerateResume(user.id)
@@ -69,7 +86,7 @@ export async function POST(req: NextRequest) {
         },
         {
           role: 'user',
-          content: buildResumePrompt(jd, resume, company),
+          content: buildResumePrompt(jd, resume, company, template),
         },
       ],
       temperature: 0.7,
@@ -153,6 +170,7 @@ export async function POST(req: NextRequest) {
       generatedResume,
       atsAnalysis,
       company,
+      templateId: template?.id,
       remainingCredits: permission.credits - (permission.plan === 'pro' ? 0 : 1),
       plan: permission.plan,
     })

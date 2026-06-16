@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import { TbFileText, TbChartBar, TbEdit, TbDownload, TbCopy, TbCheck, TbRefresh } from 'react-icons/tb';
 import ATSScoreCircle from './ATSScoreCircle';
+import ResumePreview from './ResumePreview';
 import { downloadAsPDF, copyToClipboard } from '@/lib/utils';
 import { Company } from '@/lib/companies';
+import { getTemplateById } from '@/lib/resumeTemplates';
 
 interface ATSAnalysis {
   score: number;
@@ -28,6 +30,7 @@ interface ResultTabsProps {
   generatedResume: string;
   atsAnalysis: ATSAnalysis;
   company: Company;
+  templateId?: string;
   onRegenerate: () => void;
   onResumeChange: (resume: string) => void;
 }
@@ -36,9 +39,11 @@ export default function ResultTabs({
   generatedResume,
   atsAnalysis,
   company,
+  templateId,
   onRegenerate,
   onResumeChange,
 }: ResultTabsProps) {
+  const template = templateId ? getTemplateById(templateId) : undefined;
   const [activeTab, setActiveTab] = useState<'resume' | 'ats' | 'edit'>('resume');
   const [editedResume, setEditedResume] = useState(generatedResume);
   const [copied, setCopied] = useState(false);
@@ -50,7 +55,7 @@ export default function ResultTabs({
   };
 
   const handleDownloadPDF = () => {
-    downloadAsPDF(activeTab === 'edit' ? editedResume : generatedResume, `${company.name}-resume`);
+    downloadAsPDF(activeTab === 'edit' ? editedResume : generatedResume, `${company.name}-resume`, template);
   };
 
   const handleEditChange = (value: string) => {
@@ -167,11 +172,11 @@ export default function ResultTabs({
       {activeTab === 'resume' && (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           <div className="lg:col-span-3">
-            <div className="bg-white text-gray-900 rounded-lg p-6 sm:p-8 font-serif text-sm leading-relaxed shadow-2xl">
-              <pre className="whitespace-pre-wrap font-sans text-sm leading-6">
-                {generatedResume}
-              </pre>
-            </div>
+            <ResumePreview
+              resumeText={generatedResume}
+              template={template}
+              className="rounded-lg"
+            />
           </div>
           <div className="space-y-4">
             <div className="p-4 rounded-lg bg-dark-primary/60 text-center">
