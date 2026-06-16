@@ -29,7 +29,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
     try {
       if (mode === 'signup') {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
@@ -38,6 +38,14 @@ export default function AuthForm({ mode }: AuthFormProps) {
           },
         })
         if (error) throw error
+
+        // If email confirmation is disabled, session is returned
+        if (data.session) {
+          router.push('/dashboard')
+          router.refresh()
+          return
+        }
+
         setMessage('Check your email for confirmation link!')
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -45,7 +53,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
           password,
         })
         if (error) throw error
-        router.push('/')
+        router.push('/dashboard')
         router.refresh()
       }
     } catch (err: any) {
